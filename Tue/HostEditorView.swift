@@ -14,23 +14,57 @@ struct HostEditorView: View {
     @State private var groupIDs: Set<UUID>
     @State private var accounts: [HostAccount]
     @State private var note: String
+    @State private var isConfirmingDiscard = false
+    @FocusState private var focusedField: Field?
+
+    @State private var initialGroupIDs: Set<UUID>
+    @State private var hasNormalizedInitialGroups = false
+    private let initialHostname: String
+    private let initialDomainName: String
+    private let initialIPAddress: String
+    private let initialPort: String
+    private let initialAccounts: [HostAccount]
+    private let initialNote: String
+
+    private enum Field: Hashable {
+        case hostname
+        case domain
+        case ipAddress
+        case port
+        case note
+    }
 
     init(profileID: UUID, host: HostRecord?) {
         self.profileID = profileID
         self.host = host
-        let initialAccounts: [HostAccount]
+        let startingAccounts: [HostAccount]
         if let accounts = host?.accounts, !accounts.isEmpty {
-            initialAccounts = accounts
+            startingAccounts = accounts
         } else {
-            initialAccounts = [HostAccount(username: "", password: "")]
+            startingAccounts = [HostAccount(username: "", password: "")]
         }
-        _hostname = State(initialValue: host?.hostname ?? "")
-        _domainName = State(initialValue: host?.domainName ?? "")
-        _ipAddress = State(initialValue: host?.ipAddress ?? "")
-        _port = State(initialValue: host?.port ?? "22")
-        _groupIDs = State(initialValue: Set(host?.groupIDs ?? [HostGroup.developmentID]))
-        _accounts = State(initialValue: initialAccounts)
-        _note = State(initialValue: host?.note ?? "")
+        let startingHostname = host?.hostname ?? ""
+        let startingDomainName = host?.domainName ?? ""
+        let startingIPAddress = host?.ipAddress ?? ""
+        let startingPort = host?.port ?? "22"
+        let startingGroupIDs = Set(host?.groupIDs ?? [HostGroup.developmentID])
+        let startingNote = host?.note ?? ""
+
+        self.initialHostname = startingHostname
+        self.initialDomainName = startingDomainName
+        self.initialIPAddress = startingIPAddress
+        self.initialPort = startingPort
+        self.initialAccounts = startingAccounts
+        self.initialNote = startingNote
+
+        _initialGroupIDs = State(initialValue: startingGroupIDs)
+        _hostname = State(initialValue: startingHostname)
+        _domainName = State(initialValue: startingDomainName)
+        _ipAddress = State(initialValue: startingIPAddress)
+        _port = State(initialValue: startingPort)
+        _groupIDs = State(initialValue: startingGroupIDs)
+        _accounts = State(initialValue: startingAccounts)
+        _note = State(initialValue: startingNote)
     }
 
     var body: some View {
@@ -38,24 +72,43 @@ struct HostEditorView: View {
 
         Form {
             Section {
-                TextField("Hostname", text: $hostname)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
+                LabeledContent("Hostname") {
+                    TextField("prod-web-01", text: $hostname)
+                        .focused($focusedField, equals: .hostname)
+                        .submitLabel(.next)
+                        .onSubmit { focusedField = .domain }
+                        .multilineTextAlignment(.trailing)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                }
 
-                TextField("Domain (Optional)", text: $domainName)
-                    .keyboardType(.URL)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
+                LabeledContent("Domain") {
+                    TextField("Optional", text: $domainName)
+                        .focused($focusedField, equals: .domain)
+                        .submitLabel(.next)
+                        .onSubmit { focusedField = .ipAddress }
+                        .multilineTextAlignment(.trailing)
+                        .keyboardType(.URL)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                }
 
-                TextField("IP Address", text: $ipAddress)
-                    .keyboardType(.numbersAndPunctuation)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
+                LabeledContent("IP Address") {
+                    TextField("10.0.2.21", text: $ipAddress)
+                        .focused($focusedField, equals: .ipAddress)
+                        .submitLabel(.next)
+                        .onSubmit { focusedField = .port }
+                        .multilineTextAlignment(.trailing)
+                        .keyboardType(.numbersAndPunctuation)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                }
 
                 LabeledContent("Port") {
                     TextField("22", text: $port)
-                        .keyboardType(.numberPad)
+                        .focused($focusedField, equals: .port)
                         .multilineTextAlignment(.trailing)
+                        .keyboardType(.numberPad)
                         .onChange(of: port) { _, nextPort in
                             let digits = String(nextPort.filter { $0.isASCII && $0.isNumber }.prefix(5))
                             if digits != nextPort {
@@ -66,8 +119,14 @@ struct HostEditorView: View {
             } header: {
                 Text("Basic Info")
             } footer: {
-                if !missingFields.isEmpty {
-                    Text("Required: \(missingFields.formatted(.list(type: .and)))")
+                VStack(alignment: .leading, spacing: 4) {
+                    if !missingFields.isEmpty {
+                        Text("Required: \(missingFields.formatted(.list(type: .and)))")
+                    }
+                    if !isPortValid {
+                        Text("Port must be between 1 and 65535.")
+                            .foregroundStyle(.red)
+                    }
                 }
             }
 
@@ -100,11 +159,13 @@ struct HostEditorView: View {
 
             Section("Notes") {
                 TextField("Add a note", text: $note, axis: .vertical)
+                    .focused($focusedField, equals: .note)
                     .lineLimit(3...6)
             }
         }
         .navigationTitle(host == nil ? Text("Add Host") : Text("Edit Host"))
         .navigationBarTitleDisplayMode(.inline)
+        .interactiveDismissDisabled(hasUnsavedChanges)
         .onAppear {
             selectFallbackGroupsIfNeeded(groups)
             ensureAccountRow()
@@ -115,7 +176,11 @@ struct HostEditorView: View {
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
                 Button("Cancel") {
-                    dismiss()
+                    if hasUnsavedChanges {
+                        isConfirmingDiscard = true
+                    } else {
+                        dismiss()
+                    }
                 }
             }
 
@@ -126,10 +191,34 @@ struct HostEditorView: View {
                 .disabled(!canSave)
             }
         }
+        .confirmationDialog(
+            Text("Discard Changes?"),
+            isPresented: $isConfirmingDiscard,
+            titleVisibility: .visible
+        ) {
+            Button("Discard Changes", role: .destructive) {
+                dismiss()
+            }
+            Button("Keep Editing", role: .cancel) {}
+        }
+    }
+
+    private var isPortValid: Bool {
+        HostRecord.isValidPort(port)
     }
 
     private var canSave: Bool {
-        missingFields.isEmpty && !groupIDs.isEmpty
+        missingFields.isEmpty && isPortValid && !groupIDs.isEmpty
+    }
+
+    private var hasUnsavedChanges: Bool {
+        hostname != initialHostname ||
+            domainName != initialDomainName ||
+            ipAddress != initialIPAddress ||
+            port != initialPort ||
+            groupIDs != initialGroupIDs ||
+            accounts != initialAccounts ||
+            note != initialNote
     }
 
     private var missingFields: [String] {
@@ -170,6 +259,10 @@ struct HostEditorView: View {
         groupIDs = groupIDs.intersection(validGroupIDs)
         if groupIDs.isEmpty, let fallbackGroupID = groups.first?.id {
             groupIDs = [fallbackGroupID]
+        }
+        if !hasNormalizedInitialGroups {
+            initialGroupIDs = groupIDs
+            hasNormalizedInitialGroups = true
         }
     }
 
@@ -264,6 +357,8 @@ private struct HostAccountEditorRow: View {
                     Button(role: .destructive, action: delete) {
                         Image(systemName: "minus.circle.fill")
                             .foregroundStyle(.red)
+                            .frame(minWidth: 36, minHeight: 36)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.borderless)
                     .accessibilityLabel("Delete Account")
@@ -292,6 +387,8 @@ private struct HostAccountEditorRow: View {
                 } label: {
                     Image(systemName: isPasswordVisible ? "eye.slash" : "eye")
                         .foregroundStyle(.secondary)
+                        .frame(minWidth: 36, minHeight: 36)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.borderless)
                 .accessibilityLabel(isPasswordVisible ? Text("Hide Password") : Text("Show Password"))

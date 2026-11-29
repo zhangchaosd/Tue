@@ -108,7 +108,36 @@
         }
       }
     },
+    "%lld of %lld hosts": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld / %lld 台主机"
+          }
+        }
+      }
+    },
+    "10.0.2.21": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "10.0.2.21"
+          }
+        }
+      },
+      "shouldTranslate": false
+    },
     "22": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "22"
+          }
+        }
+      },
       "shouldTranslate": false
     },
     "A host can have several labels.": {
@@ -271,6 +300,16 @@
         }
       }
     },
+    "Choose a host from the list to view and copy its details.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从列表中选择一台主机，查看并拷贝它的信息。"
+          }
+        }
+      }
+    },
     "Clear Filters": {
       "localizations": {
         "zh-Hans": {
@@ -311,6 +350,16 @@
         }
       }
     },
+    "Copied %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已拷贝%@"
+          }
+        }
+      }
+    },
     "Copies to the clipboard": {
       "localizations": {
         "zh-Hans": {
@@ -337,6 +386,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "拷贝 IP"
+          }
+        }
+      }
+    },
+    "Copy SSH": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拷贝 SSH"
           }
         }
       }
@@ -449,6 +508,54 @@
         }
       }
     },
+    "Delete Profile": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除 Profile"
+          }
+        }
+      }
+    },
+    "Delete “%@” and its %lld hosts? This can’t be undone.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete “%1$@” and its %#@hosts@? This can’t be undone."
+          },
+          "substitutions": {
+            "hosts": {
+              "argNum": 2,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg host"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg hosts"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "确定要删除“%1$@”及其 %2$lld 台主机吗？此操作无法撤销。"
+          }
+        }
+      }
+    },
     "Delete “%@”?": {
       "localizations": {
         "zh-Hans": {
@@ -499,6 +606,26 @@
         }
       }
     },
+    "Discard Changes": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "放弃更改"
+          }
+        }
+      }
+    },
+    "Discard Changes?": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "放弃更改？"
+          }
+        }
+      }
+    },
     "Domain": {
       "localizations": {
         "zh-Hans": {
@@ -535,6 +662,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "硬盘"
+          }
+        }
+      }
+    },
+    "Duplicate Host": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "创建主机副本"
           }
         }
       }
@@ -649,6 +786,16 @@
         }
       }
     },
+    "Hidden": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已隐藏"
+          }
+        }
+      }
+    },
     "Hide Password": {
       "localizations": {
         "zh-Hans": {
@@ -719,6 +866,16 @@
         }
       }
     },
+    "IP": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "IP"
+          }
+        }
+      }
+    },
     "IP Address": {
       "localizations": {
         "zh-Hans": {
@@ -775,6 +932,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "靛蓝"
+          }
+        }
+      }
+    },
+    "Keep Editing": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "继续编辑"
           }
         }
       }
@@ -959,6 +1126,16 @@
         }
       }
     },
+    "Optional": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可选"
+          }
+        }
+      }
+    },
     "Orange": {
       "localizations": {
         "zh-Hans": {
@@ -1025,6 +1202,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "端口"
+          }
+        }
+      }
+    },
+    "Port must be between 1 and 65535.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "端口必须在 1 到 65535 之间。"
           }
         }
       }
@@ -1139,6 +1326,16 @@
         }
       }
     },
+    "SSH": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SSH"
+          }
+        }
+      }
+    },
     "SSH Command": {
       "localizations": {
         "zh-Hans": {
@@ -1185,6 +1382,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "搜索主机"
+          }
+        }
+      }
+    },
+    "Select a Host": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择主机"
           }
         }
       }
@@ -1239,12 +1446,32 @@
         }
       }
     },
+    "Switch Profile": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "切换 Profile"
+          }
+        }
+      }
+    },
     "Tag": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "标签"
+          }
+        }
+      }
+    },
+    "Tap Edit to reorder": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "轻点“编辑”可排序"
           }
         }
       }
@@ -1378,6 +1605,17 @@
           }
         }
       }
+    },
+    "prod-web-01": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "prod-web-01"
+          }
+        }
+      },
+      "shouldTranslate": false
     },
     "“%@” was added with %lld hosts.": {
       "localizations": {

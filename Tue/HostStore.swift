@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import OSLog
 
 enum ProfileImportError: LocalizedError {
     case invalidProfileJSON
@@ -18,6 +19,7 @@ final class HostStore {
     var selectedProfileID: UUID?
 
     @ObservationIgnored private let archiveURL: URL?
+    private static let logger = Logger(subsystem: "dev.zhangchao.tue", category: "HostStore")
     @ObservationIgnored private let encoder: JSONEncoder = {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
@@ -74,6 +76,16 @@ final class HostStore {
         guard !trimmedName.isEmpty else { return }
 
         profiles[profileIndex].name = trimmedName
+        save()
+    }
+
+    func deleteProfile(id profileID: UUID) {
+        guard profiles.count > 1 else { return }
+        guard let index = profiles.firstIndex(where: { $0.id == profileID }) else { return }
+        profiles.remove(at: index)
+        if selectedProfileID == profileID {
+            selectedProfileID = profiles.first?.id
+        }
         save()
     }
 
@@ -190,8 +202,28 @@ final class HostStore {
         save()
     }
 
+    func moveGroups(in profileID: UUID, from source: IndexSet, to destination: Int) {
+        guard let profileIndex = profiles.firstIndex(where: { $0.id == profileID }) else { return }
+        var ordered = sortedGroups(profiles[profileIndex].groups)
+        moveElements(&ordered, from: source, to: destination)
+        for index in ordered.indices {
+            ordered[index].sortOrder = index
+        }
+        profiles[profileIndex].groups = ordered
+        save()
+    }
+
     func hosts(in profileID: UUID, matchingLabelIDs labelIDs: Set<UUID>, query: String) -> [HostRecord] {
         guard let profile = profiles.first(where: { $0.id == profileID }) else { return [] }
+
+        let groupsByID = Dictionary(uniqueKeysWithValues: profile.groups.map { ($0.id, $0) })
+        let orderRanks: [UUID: Int]
+        if labelIDs.count == 1, let groupID = labelIDs.first {
+            let order = profile.hostOrderByGroupID[groupID.uuidString] ?? []
+            orderRanks = Dictionary(uniqueKeysWithValues: order.enumerated().map { ($0.element, $0.offset) })
+        } else {
+            orderRanks = [:]
+        }
 
         let normalizedQuery = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         return profile.hosts
@@ -202,7 +234,7 @@ final class HostStore {
             .filter { host in
                 guard !normalizedQuery.isEmpty else { return true }
                 let groupNames = host.groupIDs
-                    .compactMap { group(id: $0, in: profileID) }
+                    .compactMap { groupsByID[$0] }
                     .flatMap { [$0.name, $0.displayName] }
                     .joined(separator: " ")
                 let accountNames = host.accounts.map(\.username).joined(separator: " ")
@@ -219,9 +251,7 @@ final class HostStore {
                 .contains(normalizedQuery)
             }
             .sorted { left, right in
-                if labelIDs.count == 1, let groupID = labelIDs.first {
-                    let order = profile.hostOrderByGroupID[groupID.uuidString] ?? []
-                    let orderRanks = Dictionary(uniqueKeysWithValues: order.enumerated().map { ($0.element, $0.offset) })
+                if labelIDs.count == 1 {
                     let leftRank = orderRanks[left.id] ?? Int.max
                     let rightRank = orderRanks[right.id] ?? Int.max
                     if leftRank != rightRank {
@@ -229,8 +259,8 @@ final class HostStore {
                     }
                 }
 
-                let leftSortOrder = primarySortOrder(for: left, in: profile)
-                let rightSortOrder = primarySortOrder(for: right, in: profile)
+                let leftSortOrder = primarySortOrder(for: left, groupsByID: groupsByID)
+                let rightSortOrder = primarySortOrder(for: right, groupsByID: groupsByID)
 
                 if leftSortOrder == rightSortOrder {
                     return left.hostname.localizedStandardCompare(right.hostname) == .orderedAscending
@@ -294,18 +324,53 @@ final class HostStore {
         save()
     }
 
+    @discardableResult
+    func duplicateHost(id hostID: UUID) -> HostRecord? {
+        for profileIndex in profiles.indices {
+            guard let hostIndex = profiles[profileIndex].hosts.firstIndex(where: { $0.id == hostID }) else {
+                continue
+            }
+            let original = profiles[profileIndex].hosts[hostIndex]
+            let copyHostname = uniqueCopyHostname(basedOn: original.hostname, in: profiles[profileIndex])
+            let copyAccounts = original.accounts.map {
+                HostAccount(id: UUID(), username: $0.username, password: $0.password)
+            }
+            let copy = HostRecord(
+                id: UUID(),
+                hostname: copyHostname,
+                domainName: original.domainName,
+                ipAddress: original.ipAddress,
+                port: original.port,
+                groupIDs: original.groupIDs,
+                accounts: copyAccounts,
+                note: original.note
+            )
+            profiles[profileIndex].hosts.insert(copy, at: hostIndex + 1)
+            normalizeHostOrders(for: profileIndex)
+            save()
+            return copy
+        }
+        return nil
+    }
+
     func moveHosts(in profileID: UUID, groupID: UUID, hosts visibleHosts: [HostRecord], from source: IndexSet, to destination: Int) {
         guard let profileIndex = profiles.firstIndex(where: { $0.id == profileID }) else { return }
         var orderedHostIDs = visibleHosts.map(\.id)
-        let movingIDs = source.sorted().map { orderedHostIDs[$0] }
-        for index in source.sorted(by: >) {
-            orderedHostIDs.remove(at: index)
-        }
-        let adjustedDestination = destination - source.filter { $0 < destination }.count
-        orderedHostIDs.insert(contentsOf: movingIDs, at: adjustedDestination)
+        moveElements(&orderedHostIDs, from: source, to: destination)
         profiles[profileIndex].hostOrderByGroupID[groupID.uuidString] = orderedHostIDs
         normalizeHostOrders(for: profileIndex)
         save()
+    }
+
+    private func moveElements<T>(_ items: inout [T], from source: IndexSet, to destination: Int) {
+        let validOffsets = source.sorted().filter { items.indices.contains($0) }
+        guard !validOffsets.isEmpty else { return }
+        let movingItems = validOffsets.map { items[$0] }
+        for index in validOffsets.reversed() {
+            items.remove(at: index)
+        }
+        let adjustedDestination = min(max(0, destination - validOffsets.filter { $0 < destination }.count), items.count)
+        items.insert(contentsOf: movingItems, at: adjustedDestination)
     }
 
     func save() {
@@ -320,6 +385,7 @@ final class HostStore {
             let data = try encoder.encode(archive)
             try data.write(to: archiveURL, options: [.atomic])
         } catch {
+            Self.logger.error("Failed to save host archive: \(error.localizedDescription)")
             assertionFailure("Failed to save host archive: \(error.localizedDescription)")
         }
     }
@@ -369,18 +435,27 @@ final class HostStore {
         }
     }
 
-    private func primarySortOrder(for host: HostRecord, in profile: HostProfile) -> Int {
+    private func primarySortOrder(for host: HostRecord, groupsByID: [UUID: HostGroup]) -> Int {
         host.groupIDs
-            .compactMap { groupID in profile.groups.first { $0.id == groupID }?.sortOrder }
+            .compactMap { groupsByID[$0]?.sortOrder }
             .min() ?? Int.max
     }
 
-    private func normalizeHostOrders(for profileIndex: Int) {
-        let hosts = profiles[profileIndex].hosts
-        let hostIDs = Set(hosts.map(\.id))
-        let labelIDs = Set(profiles[profileIndex].groups.map(\.id))
+    private func primarySortOrder(for host: HostRecord, in profile: HostProfile) -> Int {
+        let groupsByID = Dictionary(uniqueKeysWithValues: profile.groups.map { ($0.id, $0) })
+        return primarySortOrder(for: host, groupsByID: groupsByID)
+    }
 
-        profiles[profileIndex].hostOrderByGroupID = profiles[profileIndex].hostOrderByGroupID.reduce(into: [:]) { result, entry in
+    private func normalizeHostOrders(for profileIndex: Int) {
+        normalizeHostOrders(in: &profiles[profileIndex])
+    }
+
+    private func normalizeHostOrders(in profile: inout HostProfile) {
+        let hosts = profile.hosts
+        let hostIDs = Set(hosts.map(\.id))
+        let labelIDs = Set(profile.groups.map(\.id))
+
+        profile.hostOrderByGroupID = profile.hostOrderByGroupID.reduce(into: [:]) { result, entry in
             guard let groupID = UUID(uuidString: entry.key), labelIDs.contains(groupID) else { return }
             let orderedIDs = entry.value.filter { hostIDs.contains($0) }.uniqued()
             guard !orderedIDs.isEmpty else { return }
@@ -389,13 +464,13 @@ final class HostStore {
 
         for groupID in labelIDs {
             let key = groupID.uuidString
-            let existing = profiles[profileIndex].hostOrderByGroupID[key] ?? []
+            let existing = profile.hostOrderByGroupID[key] ?? []
             let existingSet = Set(existing)
             let missing = hosts
                 .filter { $0.groupIDs.contains(groupID) && !existingSet.contains($0.id) }
                 .sorted { $0.hostname.localizedStandardCompare($1.hostname) == .orderedAscending }
                 .map(\.id)
-            profiles[profileIndex].hostOrderByGroupID[key] = existing + missing
+            profile.hostOrderByGroupID[key] = existing + missing
         }
     }
 
@@ -431,9 +506,22 @@ final class HostStore {
             }
         }
 
-        let importedStore = HostStore(storageURL: nil, seedProfiles: [importedProfile])
-        importedStore.normalizeHostOrders(for: 0)
-        return importedStore.profiles[0]
+        normalizeHostOrders(in: &importedProfile)
+        return importedProfile
+    }
+
+    private func uniqueCopyHostname(basedOn hostname: String, in profile: HostProfile) -> String {
+        let base = trimmed(hostname).isEmpty ? "host" : trimmed(hostname)
+        let existingNames = Set(profile.hosts.map { $0.hostname.lowercased() })
+        let firstCandidate = "\(base)-copy"
+        if !existingNames.contains(firstCandidate.lowercased()) {
+            return firstCandidate
+        }
+        var index = 2
+        while existingNames.contains("\(base)-copy-\(index)".lowercased()) {
+            index += 1
+        }
+        return "\(base)-copy-\(index)"
     }
 
     private func uniqueProfileName(basedOn name: String) -> String {
@@ -466,6 +554,7 @@ final class HostStore {
             guard !archive.profiles.isEmpty else { return nil }
             return archive
         } catch {
+            logger.error("Failed to load host archive: \(error.localizedDescription)")
             return nil
         }
     }

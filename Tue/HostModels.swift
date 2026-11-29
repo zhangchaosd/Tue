@@ -362,6 +362,25 @@ struct HostRecord: Identifiable, Hashable {
         return trimmedDomainName.isEmpty ? ipAddress : trimmedDomainName
     }
 
+    var hasDomain: Bool {
+        !domainName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    var hasNote: Bool {
+        !note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    var hasPort: Bool {
+        !port.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    static func isValidPort(_ value: String) -> Bool {
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return true }
+        guard let number = Int(trimmed) else { return false }
+        return (1...65535).contains(number)
+    }
+
     func sshCommand(for account: HostAccount) -> String {
         let trimmedPort = port.trimmingCharacters(in: .whitespacesAndNewlines)
         let portArgument = trimmedPort.isEmpty || trimmedPort == "22" ? "" : " -p \(trimmedPort)"

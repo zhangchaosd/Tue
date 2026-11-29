@@ -16,15 +16,20 @@ struct HostGroupEditorView: View {
             if let profile = store.profile(id: profileID) {
                 Form {
                     Section {
-                        ForEach(store.groups(in: profileID)) { group in
+                        let groups = store.groups(in: profileID)
+                        ForEach(groups) { group in
                             HostGroupEditorRow(
                                 profileID: profileID,
                                 group: group,
+                                hostCount: store.hostCount(inGroup: group.id, profileID: profileID),
                                 focusedGroupID: $focusedGroupID,
                                 canDelete: profile.groups.count > 1
                             ) {
                                 pendingDeleteGroup = group
                             }
+                        }
+                        .onMove { source, destination in
+                            store.moveGroups(in: profileID, from: source, to: destination)
                         }
                     } header: {
                         Text(verbatim: profile.name)
@@ -64,6 +69,10 @@ struct HostGroupEditorView: View {
         .navigationTitle("Edit Labels")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                EditButton()
+            }
+
             ToolbarItem(placement: .confirmationAction) {
                 Button("Done") {
                     dismiss()
@@ -123,8 +132,11 @@ struct HostGroupEditorView: View {
 }
 
 private struct HostGroupEditorRow: View {
+    @Environment(\.editMode) private var editMode
+
     let profileID: UUID
     let group: HostGroup
+    let hostCount: Int
     let focusedGroupID: FocusState<UUID?>.Binding
     let canDelete: Bool
     let delete: () -> Void
@@ -144,10 +156,22 @@ private struct HostGroupEditorRow: View {
             .accessibilityLabel(Text("Change icon for \(group.displayName)"))
 
             HostGroupNameField(profileID: profileID, group: group, focusedGroupID: focusedGroupID)
+                .disabled(editMode?.wrappedValue.isEditing == true)
+                .alignmentGuide(.listRowSeparatorLeading) { d in d[.leading] }
+
+            Text("\(hostCount)")
+                .font(.caption.weight(.medium).monospacedDigit())
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 7)
+                .padding(.vertical, 3)
+                .background(.secondary.opacity(0.12), in: Capsule())
+                .accessibilityLabel(Text("\(hostCount) hosts"))
 
             Button(role: .destructive, action: delete) {
                 Image(systemName: "minus.circle.fill")
                     .foregroundStyle(canDelete ? AnyShapeStyle(.red) : AnyShapeStyle(.quaternary))
+                    .frame(minWidth: 32, minHeight: 32)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.borderless)
             .accessibilityLabel(Text("Delete \(group.displayName)"))
@@ -156,7 +180,9 @@ private struct HostGroupEditorRow: View {
         .contentShape(Rectangle())
         .simultaneousGesture(
             TapGesture().onEnded {
-                focusedGroupID.wrappedValue = group.id
+                if editMode?.wrappedValue.isEditing != true {
+                    focusedGroupID.wrappedValue = group.id
+                }
             }
         )
     }

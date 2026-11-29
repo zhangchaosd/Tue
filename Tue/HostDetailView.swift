@@ -1,8 +1,8 @@
 import SwiftUI
-import UIKit
 
 struct HostDetailView: View {
     @Environment(HostStore.self) private var store
+    @Environment(CopyFeedbackState.self) private var copyFeedback
     @Environment(\.dismiss) private var dismiss
 
     let hostID: UUID
@@ -19,22 +19,52 @@ struct HostDetailView: View {
 
                 List {
                     Section {
-                        HostHeaderView(host: host, groups: groups)
-                            .listRowBackground(Color.clear)
-                            .listRowInsets(EdgeInsets())
+                        HostHeaderView(host: host, groups: groups) {
+                            if let account = host.accounts.first {
+                                copyFeedback.copy(host.sshCommand(for: account), label: String(localized: "SSH Command"))
+                            }
+                        } onCopyIP: {
+                            copyFeedback.copy(host.ipAddress, label: String(localized: "IP Address"))
+                        }
+                        .listRowBackground(Color.clear)
+                        .listRowInsets(EdgeInsets())
                     }
 
                     Section {
-                        DetailFieldRow(title: "Hostname", value: host.hostname, systemImage: "server.rack")
+                        DetailFieldRow(
+                            title: "Hostname",
+                            label: String(localized: "Hostname"),
+                            value: host.hostname,
+                            systemImage: "server.rack",
+                            isMonospaced: true
+                        )
 
-                        if !host.domainName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                            DetailFieldRow(title: "Domain", value: host.domainName, systemImage: "globe")
+                        if host.hasDomain {
+                            DetailFieldRow(
+                                title: "Domain",
+                                label: String(localized: "Domain"),
+                                value: host.domainName,
+                                systemImage: "globe",
+                                isMonospaced: true
+                            )
                         }
 
-                        DetailFieldRow(title: "IP Address", value: host.ipAddress, systemImage: "point.3.connected.trianglepath.dotted")
+                        DetailFieldRow(
+                            title: "IP Address",
+                            label: String(localized: "IP Address"),
+                            value: host.ipAddress,
+                            systemImage: "point.3.connected.trianglepath.dotted",
+                            isMonospaced: true
+                        )
 
-                        if !host.port.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                            DetailFieldRow(title: "Port", value: host.port, systemImage: "number")
+                        if host.hasPort {
+                            DetailFieldRow(
+                                title: "Port",
+                                label: String(localized: "Port"),
+                                value: host.port,
+                                systemImage: "number",
+                                isMonospaced: true
+                            )
                         }
                     } footer: {
                         Text("Tap any field to copy it.")
@@ -42,14 +72,28 @@ struct HostDetailView: View {
 
                     ForEach(Array(host.accounts.enumerated()), id: \.element.id) { index, account in
                         Section {
-                            DetailFieldRow(title: "Username", value: account.username, systemImage: "person")
+                            DetailFieldRow(
+                                title: "Username",
+                                label: String(localized: "Username"),
+                                value: account.username,
+                                systemImage: "person",
+                                isMonospaced: true
+                            )
 
                             if !account.password.isEmpty {
-                                DetailFieldRow(title: "Password", value: account.password, systemImage: "key", isSecret: true)
+                                DetailFieldRow(
+                                    title: "Password",
+                                    label: String(localized: "Password"),
+                                    value: account.password,
+                                    systemImage: "key",
+                                    isSecret: true,
+                                    isMonospaced: true
+                                )
                             }
 
                             DetailFieldRow(
                                 title: "SSH Command",
+                                label: String(localized: "SSH Command"),
                                 value: host.sshCommand(for: account),
                                 systemImage: "terminal",
                                 isMonospaced: true
@@ -83,7 +127,7 @@ struct HostDetailView: View {
                         }
                     }
 
-                    if !host.note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    if host.hasNote {
                         Section("Notes") {
                             Text(verbatim: host.note)
                                 .textSelection(.enabled)
@@ -91,6 +135,14 @@ struct HostDetailView: View {
                     }
 
                     Section {
+                        Button {
+                            if let duplicated = store.duplicateHost(id: host.id) {
+                                sheet = .editHost(hostID: duplicated.id)
+                            }
+                        } label: {
+                            Label("Duplicate Host", systemImage: "doc.on.doc")
+                        }
+
                         Button(role: .destructive) {
                             isConfirmingDelete = true
                         } label: {
@@ -106,6 +158,7 @@ struct HostDetailView: View {
                         Button("Edit") {
                             sheet = .editHost(hostID: host.id)
                         }
+                        .keyboardShortcut("e", modifiers: .command)
                     }
                 }
                 .confirmationDialog(
@@ -131,18 +184,23 @@ struct HostDetailView: View {
 private struct HostHeaderView: View {
     let host: HostRecord
     let groups: [HostGroup]
+    let onCopySSH: () -> Void
+    let onCopyIP: () -> Void
+
+    @ScaledMetric(relativeTo: .title) private var heroIconSize: CGFloat = 68
 
     private var primaryGroup: HostGroup {
         groups.first ?? HostGroup.fallback
     }
 
     var body: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 12) {
             Image(systemName: primaryGroup.symbolName)
                 .font(.system(size: 30, weight: .medium))
                 .foregroundStyle(.white)
-                .frame(width: 68, height: 68)
+                .frame(width: heroIconSize, height: heroIconSize)
                 .background(primaryGroup.tint.color.gradient, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .shadow(color: primaryGroup.tint.color.opacity(0.25), radius: 10, y: 4)
 
             VStack(spacing: 4) {
                 Text(verbatim: host.hostname)
@@ -155,23 +213,49 @@ private struct HostHeaderView: View {
                     .multilineTextAlignment(.center)
             }
 
-            HStack(spacing: 6) {
+            FlowLayout(spacing: 6, lineSpacing: 6, alignment: .center) {
                 ForEach(groups) { group in
-                    Label {
-                        Text(verbatim: group.displayName)
-                    } icon: {
+                    HStack(spacing: 4) {
                         Image(systemName: group.symbolName)
+                            .imageScale(.small)
+                        Text(verbatim: group.displayName)
                     }
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(group.tint.color)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
                     .background(group.tint.color.opacity(0.14), in: Capsule())
                 }
             }
+
+            HStack(spacing: 10) {
+                if host.accounts.first != nil {
+                    Button(action: onCopySSH) {
+                        HStack(spacing: 6) {
+                            Image(systemName: "terminal")
+                            Text("Copy SSH")
+                        }
+                        .font(.subheadline.weight(.semibold))
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .buttonBorderShape(.capsule)
+                }
+
+                Button(action: onCopyIP) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "network")
+                        Text("Copy IP")
+                    }
+                    .font(.subheadline.weight(.semibold))
+                }
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.capsule)
+            }
+            .padding(.top, 2)
         }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 8)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
     }
 }
 
@@ -208,7 +292,7 @@ private struct SameNamedHostRow: View {
                 }
 
                 Text(verbatim: host.loginSummary)
-                    .font(.subheadline)
+                    .font(.subheadline.monospaced())
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
@@ -218,7 +302,11 @@ private struct SameNamedHostRow: View {
 }
 
 private struct DetailFieldRow: View {
+    @Environment(CopyFeedbackState.self) private var copyFeedback
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     let title: LocalizedStringKey
+    let label: String
     let value: String
     let systemImage: String
     var isSecret = false
@@ -228,7 +316,7 @@ private struct DetailFieldRow: View {
     @State private var isRevealed = false
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 8) {
             Button(action: copy) {
                 HStack(spacing: 12) {
                     Image(systemName: systemImage)
@@ -247,7 +335,7 @@ private struct DetailFieldRow: View {
                                 Text(verbatim: value)
                             }
                         }
-                        .font(isMonospaced || isSecret ? .body.monospaced() : .body)
+                        .font(isMonospaced || isSecret ? .callout.monospaced() : .body)
                         .foregroundStyle(.primary)
                         .contentTransition(.opacity)
                     }
@@ -263,35 +351,45 @@ private struct DetailFieldRow: View {
             }
             .buttonStyle(.plain)
             .accessibilityHint(Text("Copies to the clipboard"))
+            .accessibilityValue(isSecret && !isRevealed ? Text("Hidden") : Text(verbatim: value))
 
             if isSecret {
                 Button {
-                    withAnimation(.snappy(duration: 0.2)) {
+                    withAnimation(reduceMotion ? nil : .snappy(duration: 0.2)) {
                         isRevealed.toggle()
                     }
                 } label: {
                     Image(systemName: isRevealed ? "eye.slash" : "eye")
                         .foregroundStyle(.secondary)
-                        .frame(width: 28, height: 28)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                         .contentTransition(.symbolEffect(.replace))
                 }
                 .buttonStyle(.borderless)
                 .accessibilityLabel(isRevealed ? Text("Hide Password") : Text("Show Password"))
             }
         }
-        .sensoryFeedback(.success, trigger: didCopy) { _, newValue in newValue }
         .task(id: didCopy) {
             guard didCopy else { return }
-            try? await Task.sleep(for: .seconds(1.4))
-            withAnimation {
+            try? await Task.sleep(for: .seconds(1.5))
+            guard !Task.isCancelled else { return }
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
                 didCopy = false
+            }
+        }
+        .task(id: isRevealed) {
+            guard isSecret && isRevealed else { return }
+            try? await Task.sleep(for: .seconds(15))
+            guard !Task.isCancelled else { return }
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
+                isRevealed = false
             }
         }
     }
 
     private func copy() {
-        UIPasteboard.general.string = value
-        withAnimation(.snappy(duration: 0.2)) {
+        copyFeedback.copy(value, label: label, showDetail: !isSecret)
+        withAnimation(reduceMotion ? nil : .snappy(duration: 0.2)) {
             didCopy = true
         }
     }
@@ -303,5 +401,6 @@ private struct DetailFieldRow: View {
     return NavigationStack {
         HostDetailView(hostID: hostID)
             .environment(store)
+            .environment(CopyFeedbackState())
     }
 }
