@@ -16,3 +16,8 @@ Package.resolved
 # Local editor and temporary files
 *.swp
 *.tmp
+
+# Generated App Store & test report PNGs (excluded to keep git lightweight)
+/AppStore/screenshots/
+/AppStore/creative/
+/screenshoots/
