@@ -1,6 +1,7 @@
 import Foundation
 import Observation
 import OSLog
+import SwiftData
 
 enum ProfileImportError: LocalizedError {
     case invalidProfileJSON
@@ -19,6 +20,8 @@ final class HostStore {
     var selectedProfileID: UUID?
 
     @ObservationIgnored private let archiveURL: URL?
+    @ObservationIgnored private let modelContext: ModelContext?
+    @ObservationIgnored private let defaults: UserDefaults
     private static let logger = Logger(subsystem: "dev.zhangchao.tue", category: "HostStore")
     @ObservationIgnored private let encoder: JSONEncoder = {
         let encoder = JSONEncoder()
@@ -29,6 +32,8 @@ final class HostStore {
 
     init(storageURL: URL? = HostStore.defaultStorageURL, seedProfiles: [HostProfile] = HostStore.sampleProfiles) {
         archiveURL = storageURL
+        modelContext = nil
+        defaults = .standard
 
         if let storageURL, var archive = Self.loadArchive(from: storageURL) {
             let didMigrateBuiltInText = Self.migrateBuiltInGroupNames(in: &archive)
@@ -42,6 +47,51 @@ final class HostStore {
             selectedProfileID = profiles.first?.id
             save()
         }
+    }
+
+    init(
+        modelContainer: ModelContainer,
+        legacyJSONURL: URL? = TuePersistence.legacyJSONURL,
+        defaults: UserDefaults = .standard,
+        seedProfiles: [HostProfile] = HostStore.sampleProfiles
+    ) {
+        let context = modelContainer.mainContext
+        self.archiveURL = nil
+        self.modelContext = context
+        self.defaults = defaults
+        self.profiles = []
+        self.selectedProfileID = nil
+
+        let stored = Self.fetchStoredProfiles(from: context)
+        if !stored.isEmpty {
+            profiles = stored.map { Self.decodeProfile($0, decoder: decoder) }
+            let savedID = defaults.string(forKey: TueSyncState.selectedProfileKey).flatMap(UUID.init(uuidString:))
+            selectedProfileID = profiles.first { $0.id == savedID }?.id ?? profiles.first?.id
+        } else if let legacyJSONURL, var archive = Self.loadArchive(from: legacyJSONURL) {
+            _ = Self.migrateBuiltInGroupNames(in: &archive)
+            profiles = archive.profiles
+            selectedProfileID = archive.selectedProfileID ?? archive.profiles.first?.id
+            syncProfilesToSwiftData(context: context)
+        } else {
+            profiles = seedProfiles
+            selectedProfileID = profiles.first?.id
+            syncProfilesToSwiftData(context: context)
+        }
+    }
+
+    func reloadFromSwiftData() {
+        guard let modelContext else { return }
+        _ = try? TueDeduplicator.removeDuplicates(in: modelContext)
+        let stored = Self.fetchStoredProfiles(from: modelContext)
+        guard !stored.isEmpty else { return }
+        let reloaded = stored.map { Self.decodeProfile($0, decoder: decoder) }
+        if reloaded != profiles {
+            profiles = reloaded
+        }
+        if let selectedProfileID, profiles.contains(where: { $0.id == selectedProfileID }) {
+            return
+        }
+        selectedProfileID = profiles.first?.id
     }
 
     var currentProfile: HostProfile? {
@@ -374,6 +424,10 @@ final class HostStore {
     }
 
     func save() {
+        if let modelContext {
+            syncProfilesToSwiftData(context: modelContext)
+            return
+        }
         guard let archiveURL else { return }
 
         let archive = HostArchive(selectedProfileID: currentProfile?.id, profiles: profiles)
@@ -388,6 +442,141 @@ final class HostStore {
             Self.logger.error("Failed to save host archive: \(error.localizedDescription)")
             assertionFailure("Failed to save host archive: \(error.localizedDescription)")
         }
+    }
+
+    private func syncProfilesToSwiftData(context: ModelContext) {
+        if let selected = currentProfile?.id {
+            defaults.set(selected.uuidString, forKey: TueSyncState.selectedProfileKey)
+        } else {
+            defaults.removeObject(forKey: TueSyncState.selectedProfileKey)
+        }
+
+        let existingProfiles = Self.fetchStoredProfiles(from: context)
+        var profilesByID = Dictionary(existingProfiles.map { ($0.profileID, $0) }, uniquingKeysWith: { first, _ in first })
+        let liveProfileIDs = Set(profiles.map(\.id))
+
+        for storedProfile in existingProfiles where !liveProfileIDs.contains(storedProfile.profileID) {
+            context.delete(storedProfile)
+        }
+
+        let now = Date()
+        for (index, profile) in profiles.enumerated() {
+            let groupsData = try? encoder.encode(profile.groups)
+            let hostOrderData = try? encoder.encode(profile.hostOrderByGroupID)
+            let target: StoredHostProfile
+            if let existing = profilesByID[profile.id] {
+                target = existing
+                var changed = false
+                if target.name != profile.name { target.name = profile.name; changed = true }
+                if target.sortOrder != index { target.sortOrder = index; changed = true }
+                if target.groupsData != groupsData { target.groupsData = groupsData; changed = true }
+                if target.hostOrderData != hostOrderData { target.hostOrderData = hostOrderData; changed = true }
+                if changed { target.updatedAt = now }
+            } else {
+                target = StoredHostProfile(
+                    profileID: profile.id,
+                    name: profile.name,
+                    sortOrder: index,
+                    groupsData: groupsData,
+                    hostOrderData: hostOrderData,
+                    updatedAt: now
+                )
+                context.insert(target)
+                profilesByID[profile.id] = target
+            }
+
+            let existingHosts = target.safeHosts
+            var hostsByID = Dictionary(existingHosts.map { ($0.recordID, $0) }, uniquingKeysWith: { first, _ in first })
+            let liveHostIDs = Set(profile.hosts.map(\.id))
+            for storedHost in existingHosts where !liveHostIDs.contains(storedHost.recordID) {
+                storedHost.profile = nil
+                context.delete(storedHost)
+            }
+
+            for host in profile.hosts {
+                let groupIDsData = try? encoder.encode(host.groupIDs)
+                let accountsData = try? encoder.encode(host.accounts)
+                if let existingHost = hostsByID[host.id] {
+                    var changed = false
+                    if existingHost.hostname != host.hostname { existingHost.hostname = host.hostname; changed = true }
+                    if existingHost.domainName != host.domainName { existingHost.domainName = host.domainName; changed = true }
+                    if existingHost.ipAddress != host.ipAddress { existingHost.ipAddress = host.ipAddress; changed = true }
+                    if existingHost.port != host.port { existingHost.port = host.port; changed = true }
+                    if existingHost.groupIDsData != groupIDsData { existingHost.groupIDsData = groupIDsData; changed = true }
+                    if existingHost.accountsData != accountsData { existingHost.accountsData = accountsData; changed = true }
+                    if existingHost.note != host.note { existingHost.note = host.note; changed = true }
+                    if existingHost.profile !== target { existingHost.profile = target; changed = true }
+                    if changed { existingHost.updatedAt = now }
+                } else {
+                    let record = StoredHostRecord(
+                        recordID: host.id,
+                        hostname: host.hostname,
+                        domainName: host.domainName,
+                        ipAddress: host.ipAddress,
+                        port: host.port,
+                        groupIDsData: groupIDsData,
+                        accountsData: accountsData,
+                        note: host.note,
+                        updatedAt: now,
+                        profile: target
+                    )
+                    context.insert(record)
+                    hostsByID[host.id] = record
+                }
+            }
+        }
+
+        do {
+            try context.save()
+        } catch {
+            Self.logger.error("Failed to save SwiftData host store: \(error.localizedDescription)")
+        }
+    }
+
+    private static func fetchStoredProfiles(from context: ModelContext) -> [StoredHostProfile] {
+        let fetched = (try? context.fetch(FetchDescriptor<StoredHostProfile>())) ?? []
+        return fetched
+            .filter { !$0.isDeleted }
+            .sorted {
+                if $0.sortOrder != $1.sortOrder { return $0.sortOrder < $1.sortOrder }
+                return $0.profileID.uuidString < $1.profileID.uuidString
+            }
+    }
+
+    private static func decodeProfile(_ stored: StoredHostProfile, decoder: JSONDecoder) -> HostProfile {
+        var groups = (stored.groupsData.flatMap { try? decoder.decode([HostGroup].self, from: $0) }) ?? HostGroup.defaultGroups
+        if groups.isEmpty {
+            groups = [HostGroup.fallback]
+        }
+        let groupIDs = Set(groups.map(\.id))
+        let fallbackGroupID = groups.first { $0.id == HostGroup.otherID }?.id ?? groups[0].id
+        let hostOrder = (stored.hostOrderData.flatMap { try? decoder.decode([String: [UUID]].self, from: $0) }) ?? [:]
+        let hosts: [HostRecord] = stored.safeHosts
+            .sorted { $0.hostname.localizedStandardCompare($1.hostname) == .orderedAscending }
+            .map { record in
+                let decodedGroupIDs = (record.groupIDsData.flatMap { try? decoder.decode([UUID].self, from: $0) } ?? [])
+                    .filter { groupIDs.contains($0) }
+                    .uniqued()
+                let effectiveGroupIDs = decodedGroupIDs.isEmpty ? [fallbackGroupID] : decodedGroupIDs
+                let accounts = record.accountsData.flatMap { try? decoder.decode([HostAccount].self, from: $0) } ?? []
+                return HostRecord(
+                    id: record.recordID,
+                    hostname: record.hostname,
+                    domainName: record.domainName,
+                    ipAddress: record.ipAddress,
+                    port: record.port,
+                    groupIDs: effectiveGroupIDs,
+                    accounts: accounts,
+                    note: record.note
+                )
+            }
+        return HostProfile(
+            id: stored.profileID,
+            name: stored.name,
+            groups: groups,
+            hosts: hosts,
+            hostOrderByGroupID: hostOrder
+        )
     }
 
     private func normalized(_ host: HostRecord, in profile: HostProfile) -> HostRecord? {
@@ -609,80 +798,86 @@ final class HostStore {
     private static var sampleProfiles: [HostProfile] {
         [
             HostProfile(
-                id: UUID(),
+                id: UUID(uuidString: "22222222-2222-4222-8222-000000000001")!,
                 name: String(localized: "Work"),
                 groups: HostGroup.defaultGroups,
                 hosts: [
                     HostRecord(
+                        id: UUID(uuidString: "22222222-2222-4222-8222-000000000101")!,
                         hostname: "dev-api-01",
                         domainName: "dev-api.internal.example",
                         ipAddress: "10.0.2.21",
                         port: "22",
                         groupID: HostGroup.developmentID,
                         accounts: [
-                            HostAccount(username: "deploy", password: "dev-password"),
-                            HostAccount(username: "readonly", password: "readonly-password")
+                            HostAccount(id: UUID(uuidString: "22222222-2222-4222-8222-000000001101")!, username: "deploy", password: "dev-password"),
+                            HostAccount(id: UUID(uuidString: "22222222-2222-4222-8222-000000001102")!, username: "readonly", password: "readonly-password")
                         ],
                         note: String(localized: "Development API service for daily integration testing.")
                     ),
                     HostRecord(
+                        id: UUID(uuidString: "22222222-2222-4222-8222-000000000102")!,
                         hostname: "test-db-01",
                         domainName: "test-db.internal.example",
                         ipAddress: "10.0.8.15",
                         port: "5432",
                         groupID: HostGroup.testingID,
                         accounts: [
-                            HostAccount(username: "tester", password: "test-password")
+                            HostAccount(id: UUID(uuidString: "22222222-2222-4222-8222-000000001201")!, username: "tester", password: "test-password")
                         ],
                         note: String(localized: "Test database with only the last two weeks of data.")
                     ),
                     HostRecord(
+                        id: UUID(uuidString: "22222222-2222-4222-8222-000000000103")!,
                         hostname: "staging-gw",
                         domainName: "staging.example.com",
                         ipAddress: "10.0.5.40",
                         port: "2222",
                         groupIDs: [HostGroup.stagingID, HostGroup.testingID],
                         accounts: [
-                            HostAccount(username: "release", password: "staging-password")
+                            HostAccount(id: UUID(uuidString: "22222222-2222-4222-8222-000000001301")!, username: "release", password: "staging-password")
                         ],
                         note: String(localized: "Staging gateway shared by QA and release checks.")
                     ),
                     HostRecord(
+                        id: UUID(uuidString: "22222222-2222-4222-8222-000000000104")!,
                         hostname: "prod-web-01",
                         domainName: "www.example.com",
                         ipAddress: "172.16.0.12",
                         port: "22",
                         groupID: HostGroup.productionID,
                         accounts: [
-                            HostAccount(username: "ops", password: "prod-password")
+                            HostAccount(id: UUID(uuidString: "22222222-2222-4222-8222-000000001401")!, username: "ops", password: "prod-password")
                         ],
                         note: String(localized: "Production entry host. Confirm the maintenance window before making changes.")
                     ),
                     HostRecord(
+                        id: UUID(uuidString: "22222222-2222-4222-8222-000000000105")!,
                         hostname: "prod-db-01",
                         ipAddress: "172.16.0.30",
                         port: "5432",
                         groupID: HostGroup.productionID,
                         accounts: [
-                            HostAccount(username: "dba", password: "db-password")
+                            HostAccount(id: UUID(uuidString: "22222222-2222-4222-8222-000000001501")!, username: "dba", password: "db-password")
                         ],
                         note: String(localized: "Primary database. Read-only access outside maintenance windows.")
                     )
                 ]
             ),
             HostProfile(
-                id: UUID(),
+                id: UUID(uuidString: "22222222-2222-4222-8222-000000000002")!,
                 name: String(localized: "Home"),
                 groups: HostGroup.defaultGroups,
                 hosts: [
                     HostRecord(
+                        id: UUID(uuidString: "22222222-2222-4222-8222-000000000201")!,
                         hostname: "home-nas",
                         domainName: "nas.local",
                         ipAddress: "192.168.31.20",
                         port: "22",
                         groupID: HostGroup.otherID,
                         accounts: [
-                            HostAccount(username: "admin", password: "nas-password")
+                            HostAccount(id: UUID(uuidString: "22222222-2222-4222-8222-000000002101")!, username: "admin", password: "nas-password")
                         ],
                         note: String(localized: "Home NAS.")
                     )

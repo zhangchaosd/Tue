@@ -150,6 +150,22 @@
         }
       }
     },
+    "About": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "About"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关于"
+          }
+        }
+      }
+    },
     "Account": {
       "localizations": {
         "zh-Hans": {
@@ -276,6 +292,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "更改“%@”的图标"
+          }
+        }
+      }
+    },
+    "Checking iCloud account…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checking iCloud account…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在检查 iCloud 账户…"
           }
         }
       }
@@ -416,6 +448,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "拷贝用户名"
+          }
+        }
+      }
+    },
+    "Could not start iCloud sync; using local data for now. Check your iCloud settings and try again.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not start iCloud sync; using local data for now. Check your iCloud settings and try again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud 同步启动失败，目前使用本机数据。请检查系统 iCloud 设置后重试。"
           }
         }
       }
@@ -648,6 +696,12 @@
     },
     "Done": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Done"
+          }
+        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
@@ -712,6 +766,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "编辑标签"
+          }
+        }
+      }
+    },
+    "Enable iCloud Sync": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enable iCloud Sync"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "启用 iCloud 同步"
           }
         }
       }
@@ -1106,6 +1176,22 @@
         }
       }
     },
+    "Not signed in to iCloud. Sign in via System Settings to sync.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not signed in to iCloud. Sign in via System Settings to sync."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未登录 iCloud 账户，请在系统设置中登录以同步。"
+          }
+        }
+      }
+    },
     "Notes": {
       "localizations": {
         "zh-Hans": {
@@ -1122,6 +1208,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "好"
+          }
+        }
+      }
+    },
+    "On This Device": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On This Device"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅本机"
           }
         }
       }
@@ -1222,6 +1324,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "主数据库，维护窗口外只读访问。"
+          }
+        }
+      }
+    },
+    "Privacy Policy": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Privacy Policy"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "隐私政策"
           }
         }
       }
@@ -1406,6 +1524,22 @@
         }
       }
     },
+    "Settings": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Settings"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "设置"
+          }
+        }
+      }
+    },
     "Shield": {
       "localizations": {
         "zh-Hans": {
@@ -1442,6 +1576,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "预发网关，测试和发布验收共用。"
+          }
+        }
+      }
+    },
+    "Storage": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Storage"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "存储"
+          }
+        }
+      }
+    },
+    "Support": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Support"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "技术支持"
           }
         }
       }
@@ -1576,6 +1742,22 @@
         }
       }
     },
+    "Unable to verify iCloud account status right now.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unable to verify iCloud account status right now."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暂时无法确认 iCloud 账户状态。"
+          }
+        }
+      }
+    },
     "Untitled Label": {
       "localizations": {
         "zh-Hans": {
@@ -1596,12 +1778,124 @@
         }
       }
     },
+    "Version": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Version"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "版本"
+          }
+        }
+      }
+    },
+    "When enabled, your profiles, labels, and hosts sync privately through your iCloud account across devices signed in with the same Apple Account. Turning sync off keeps all local data on this device.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When enabled, your profiles, labels, and hosts sync privately through your iCloud account across devices signed in with the same Apple Account. Turning sync off keeps all local data on this device."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开启后，你的 Profile、标签和主机信息将通过你的私有 iCloud 账户在同一 Apple 账户的设备间同步。关闭同步后，本机已有数据仍会保留。"
+          }
+        }
+      }
+    },
     "Work": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "工作"
+          }
+        }
+      }
+    },
+    "iCloud Sync": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud Sync"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud 同步"
+          }
+        }
+      }
+    },
+    "iCloud access is restricted on this device.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud access is restricted on this device."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此设备的 iCloud 访问受限。"
+          }
+        }
+      }
+    },
+    "iCloud account ready. Syncing automatically.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud account ready. Syncing automatically."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud 账户正常，已开启自动同步。"
+          }
+        }
+      }
+    },
+    "iCloud is temporarily unavailable. Will resume automatically.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud is temporarily unavailable. Will resume automatically."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud 暂不可用，恢复后将自动同步。"
+          }
+        }
+      }
+    },
+    "iCloud sync is unavailable in this environment. Your hosts remain safely stored on this device.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud sync is unavailable in this environment. Your hosts remain safely stored on this device."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前环境暂不支持 iCloud 同步，主机信息将安全保存在本机。"
           }
         }
       }

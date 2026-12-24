@@ -3,6 +3,7 @@ import UniformTypeIdentifiers
 
 struct HostDirectoryView: View {
     @Environment(HostStore.self) private var store
+    @Environment(TueStorageBootstrap.self) private var bootstrap
     @Environment(CopyFeedbackState.self) private var copyFeedback
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
@@ -61,11 +62,14 @@ struct HostDirectoryView: View {
             } message: {
                 Text(verbatim: profileDeleteMessage)
             }
-            #if DEBUG
             .task {
+                if bootstrap.consumePendingSettingsReopen() {
+                    sheet = .settings
+                }
+                #if DEBUG
                 applyScreenshotScene()
+                #endif
             }
-            #endif
     }
 
     @ViewBuilder
@@ -335,6 +339,14 @@ private struct HostDirectoryContentView: View {
 
                     Button(action: onExportProfile) {
                         Label("Export Profile", systemImage: "square.and.arrow.up")
+                    }
+
+                    Divider()
+
+                    Button {
+                        sheet = .settings
+                    } label: {
+                        Label("Settings", systemImage: "gearshape")
                     }
 
                     if store.profiles.count > 1 {
